@@ -7,7 +7,7 @@ This guide covers the whole workflow on Docker (e.g. Docker Desktop on Apple Sil
 
 1. Get the base image
 2. Create a base container
-3. Set it up: user, Java, nvm/Node, multi-version Python
+3. Set it up: user, Java, GCC/G++, nvm/Node, multi-version Python
 4. Back it up as an image (and as a `.tar` file)
 5. Clone the backup into containers `host001`, `host002` ... `host011`, each with 1 GB of RAM
 
@@ -136,7 +136,53 @@ Switch between installed Java versions:
 update-alternatives --config java
 ```
 
-### 3.3 Install nvm and Node.js
+### 3.3 Install GCC and G++ (C/C++ compilers)  (as root)
+
+`build-essential` installs `gcc`, `g++`, `make` and the C library headers in one package:
+
+```bash
+apt update
+apt install -y build-essential
+```
+
+Optional extras that are often needed alongside the compilers:
+
+```bash
+apt install -y gdb cmake pkg-config      # debugger, CMake build system, library lookup
+```
+
+Check it:
+
+```bash
+gcc --version
+g++ --version
+make --version
+```
+
+Quick test:
+
+```bash
+printf '#include <iostream>\nint main() { std::cout << "Hello from g++\\n"; }\n' > /tmp/hello.cpp
+g++ -o /tmp/hello /tmp/hello.cpp && /tmp/hello
+```
+
+#### Optional: more than one GCC version
+
+Ubuntu 24.04 ships GCC 13 by default; other versions are available as separate packages
+(list them with `apt search '^g\+\+-[0-9]+$'`). For example, to add GCC 14 next to 13:
+
+```bash
+apt install -y gcc-14 g++-14
+
+update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-13 13 --slave /usr/bin/g++ g++ /usr/bin/g++-13
+update-alternatives --install /usr/bin/gcc gcc /usr/bin/gcc-14 14 --slave /usr/bin/g++ g++ /usr/bin/g++-14
+
+update-alternatives --config gcc     # choose the default; g++ switches with it
+```
+
+You can also call a version directly without changing the default: `gcc-14`, `g++-14`.
+
+### 3.4 Install nvm and Node.js
 
 Prerequisites (as root):
 
@@ -167,7 +213,7 @@ nvm use 22                 # switch in the current shell
 nvm alias default 22       # default for new shells
 ```
 
-### 3.4 Install Python (multiple versions)
+### 3.5 Install Python (multiple versions)
 
 Leave the system `/usr/bin/python3` alone, because apt depends on it.
 
@@ -229,12 +275,13 @@ pyenv versions         # list installed versions
 | Manages venvs and packages | Yes | No (needs pyenv-virtualenv) |
 | Workflow like nvm | Somewhat | Very |
 
-### 3.5 Check the setup and clean up
+### 3.6 Check the setup and clean up
 
 As your user:
 
 ```bash
 java -version
+gcc --version && g++ --version
 node -v && npm -v
 uv python list        # or: pyenv versions
 ```
@@ -256,7 +303,7 @@ Stop the container first so files aren't changing during the backup:
 
 ```bash
 docker stop devbox-base
-docker commit -m "Base setup: user, Java 21, nvm/Node, Python" devbox-base devbox-backup:v1
+docker commit -m "Base setup: user, Java 21, GCC/G++, nvm/Node, Python" devbox-base devbox-backup:v1
 docker images devbox-backup
 ```
 
@@ -361,10 +408,10 @@ FROM ubuntu:24.04
 ARG USERNAME=username
 ARG NVM_VERSION=v0.40.3
 
-# System packages: sudo, Java, tools for nvm/uv
+# System packages: sudo, Java, GCC/G++/make, tools for nvm/uv
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        sudo curl ca-certificates git openjdk-21-jdk-headless && \
+        sudo curl ca-certificates git openjdk-21-jdk-headless build-essential && \
     rm -rf /var/lib/apt/lists/*
 
 # Java (path is for ARM64; use java-21-openjdk-amd64 on x86)
